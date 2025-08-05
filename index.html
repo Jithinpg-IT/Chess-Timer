@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FIDE Chess Timer</title>
+
+    <!-- PWA Manifest Link -->
+    <link rel="manifest" href="manifest.json">
+
+    <!-- Theme color for browser UI on mobile -->
+    <meta name="theme-color" content="#1f2937">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            touch-action: manipulation; /* Prevents double-tap zoom on mobile */
+        }
+        .timer {
+            transition: background-color 0.3s ease;
+        }
+        .timer-active {
+            background-color: #fde047; /* yellow-300 */
+        }
+        .timer-inactive {
+            background-color: #e5e7eb; /* gray-200 */
+        }
+        .timer-paused {
+            background-color: #d1d5db; /* gray-300 */
+        }
+        .timer-low {
+            background-color: #fca5a5; /* red-300 */
+        }
+        .timer-lost {
+            background-color: #ef4444; /* red-500 */
+            color: white;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 10;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.5);
+        }
+        .modal-content {
+            background-color: #fefefe;
+            margin: 15% auto;
+            padding: 20px;
+            border: 1px solid #888;
+            width: 80%;
+            max-width: 500px;
+            border-radius: 0.5rem;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 flex flex-col h-screen">
+
+    <!-- Main Timer Display -->
+    <div class="flex-grow flex flex-col md:flex-row">
+        <div id="player2-timer" class="timer timer-inactive w-full h-1/2 md:h-full flex items-center justify-center text-6xl md:text-8xl font-bold cursor-pointer transform md:rotate-180">
+            <span id="player2-display">00:00</span>
+        </div>
+        <div id="player1-timer" class="timer timer-inactive w-full h-1/2 md:h-full flex items-center justify-center text-6xl md:text-8xl font-bold cursor-pointer">
+            <span id="player1-display">00:00</span>
+        </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="bg-gray-800 text-white p-4 flex items-center justify-center space-x-4">
+        <button id="settings-btn" class="p-3 bg-gray-700 rounded-full hover:bg-gray-600">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+        </button>
+        <button id="play-pause-btn" class="p-3 bg-green-600 rounded-full hover:bg-green-500">
+            <svg id="play-icon" xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <svg id="pause-icon" xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+        </button>
+        <button id="reset-btn" class="p-3 bg-gray-700 rounded-full hover:bg-gray-600">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h5M20 20v-5h-5" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 9a9 9 0 0114.13-6.36M20 15a9 9 0 01-14.13 6.36" />
+            </svg>
+        </button>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="modal">
+        <div class="modal-content bg-gray-800 text-white rounded-lg shadow-xl">
+            <h2 class="text-2xl font-bold mb-4 text-center">Time Controls</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <button class="time-control-btn p-4 bg-gray-700 rounded-lg hover:bg-gray-600" data-time="90" data-increment="30">
+                    <p class="font-bold">Classical</p>
+                    <p class="text-sm">90 min + 30s</p>
+                </button>
+                <button class="time-control-btn p-4 bg-gray-700 rounded-lg hover:bg-gray-600" data-time="15" data-increment="10">
+                    <p class="font-bold">Rapid</p>
+                    <p class="text-sm">15 min + 10s</p>
+                </button>
+                <button class="time-control-btn p-4 bg-gray-700 rounded-lg hover:bg-gray-600" data-time="5" data-increment="3">
+                    <p class="font-bold">Blitz</p>
+                    <p class="text-sm">5 min + 3s</p>
+                </button>
+                <button class="time-control-btn p-4 bg-gray-700 rounded-lg hover:bg-gray-600" data-time="3" data-increment="2">
+                    <p class="font-bold">Blitz</p>
+                    <p class="text-sm">3 min + 2s</p>
+                </button>
+            </div>
+            <div class="mt-6">
+                <h3 class="text-xl font-bold mb-2 text-center">Custom</h3>
+                <div class="flex items-center justify-center space-x-4">
+                    <div>
+                        <label for="custom-time" class="block text-sm">Minutes</label>
+                        <input type="number" id="custom-time" class="w-24 p-2 bg-gray-700 rounded" value="10">
+                    </div>
+                    <div>
+                        <label for="custom-increment" class="block text-sm">Increment (s)</label>
+                        <input type="number" id="custom-increment" class="w-24 p-2 bg-gray-700 rounded" value="0">
+                    </div>
+                </div>
+                 <button id="custom-time-btn" class="w-full mt-4 p-3 bg-blue-600 rounded-lg hover:bg-blue-500 font-bold">Set Custom Time</button>
+            </div>
+            <button id="close-modal-btn" class="absolute top-2 right-4 text-2xl font-bold">&times;</button>
+        </div>
+    </div>
+
+    <script>
+        // --- PWA Service Worker Registration ---
+        if ('serviceWorker' in navigator) {
+          window.addEventListener('load', () => {
+            navigator.serviceWorker.register('/sw.js').then(registration => {
+              console.log('ServiceWorker registration successful with scope: ', registration.scope);
+            }, err => {
+              console.log('ServiceWorker registration failed: ', err);
+            });
+          });
+        }
+
+        // DOM Elements
+        const player1Timer = document.getElementById('player1-timer');
+        const player2Timer = document.getElementById('player2-timer');
+        const player1Display = document.getElementById('player1-display');
+        const player2Display = document.getElementById('player2-display');
+        const playPauseBtn = document.getElementById('play-pause-btn');
+        const playIcon = document.getElementById('play-icon');
+        const pauseIcon = document.getElementById('pause-icon');
+        const resetBtn = document.getElementById('reset-btn');
+        const settingsBtn = document.getElementById('settings-btn');
+        const settingsModal = document.getElementById('settings-modal');
+        const closeModalBtn = document.getElementById('close-modal-btn');
+        const timeControlBtns = document.querySelectorAll('.time-control-btn');
+        const customTimeBtn = document.getElementById('custom-time-btn');
+        const customTimeInput = document.getElementById('custom-time');
+        const customIncrementInput = document.getElementById('custom-increment');
+
+        // Game State
+        let time1, time2; // in seconds
+        let increment1, increment2; // in seconds
+        let activePlayer = null; // 1 or 2
+        let timerInterval = null;
+        let isPaused = true;
+        let initialTime = 10 * 60; // default 10 minutes
+        let initialIncrement = 0;
+
+        // --- Core Timer Logic ---
+
+        function setTime(minutes, increment) {
+            initialTime = minutes * 60;
+            initialIncrement = increment;
+            resetTimers();
+        }
+
+        function formatTime(seconds) {
+            if (seconds < 0) seconds = 0;
+            const h = Math.floor(seconds / 3600);
+            const m = Math.floor((seconds % 3600) / 60);
+            const s = Math.floor(seconds % 60);
+
+            if (h > 0) {
+                return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+            }
+            return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+        }
+
+        function updateDisplay() {
+            player1Display.textContent = formatTime(time1);
+            player2Display.textContent = formatTime(time2);
+        }
+
+        function checkLowTime() {
+            if (time1 < 60 && time1 > 0) {
+                player1Timer.classList.add('timer-low');
+            } else {
+                player1Timer.classList.remove('timer-low');
+            }
+
+            if (time2 < 60 && time2 > 0) {
+                player2Timer.classList.add('timer-low');
+            } else {
+                player2Timer.classList.remove('timer-low');
+            }
+        }
+
+        function switchPlayer() {
+            if (isPaused || !activePlayer) return;
+
+            if (activePlayer === 1) {
+                time1 += increment1;
+            } else {
+                time2 += increment2;
+            }
+            updateDisplay();
+            checkLowTime();
+
+            activePlayer = activePlayer === 1 ? 2 : 1;
+            updateActiveTimerVisuals();
+        }
+
+        function startTimer() {
+            if (timerInterval) clearInterval(timerInterval);
+            isPaused = false;
+            playIcon.classList.add('hidden');
+            pauseIcon.classList.remove('hidden');
+
+            if (!activePlayer) {
+                activePlayer = 1;
+            }
+            updateActiveTimerVisuals();
+
+            timerInterval = setInterval(() => {
+                if (isPaused) return;
+
+                if (activePlayer === 1) {
+                    time1--;
+                    if (time1 <= 0) {
+                        time1 = 0;
+                        playerLost(1);
+                    }
+                } else {
+                    time2--;
+                    if (time2 <= 0) {
+                        time2 = 0;
+                        playerLost(2);
+                    }
+                }
+                updateDisplay();
+                checkLowTime();
+            }, 1000);
+        }
+
+        function pauseTimer() {
+            isPaused = true;
+            playIcon.classList.remove('hidden');
+            pauseIcon.classList.add('hidden');
+            clearInterval(timerInterval);
+            timerInterval = null;
+            updateActiveTimerVisuals();
+        }
+
+        function resetTimers() {
+            pauseTimer();
+            time1 = initialTime;
+            time2 = initialTime;
+            increment1 = initialIncrement;
+            increment2 = initialIncrement;
+            activePlayer = null;
+            updateDisplay();
+            player1Timer.classList.remove('timer-active', 'timer-lost', 'timer-paused', 'timer-low');
+            player2Timer.classList.remove('timer-active', 'timer-lost', 'timer-paused', 'timer-low');
+            player1Timer.classList.add('timer-inactive');
+            player2Timer.classList.add('timer-inactive');
+            checkLowTime();
+        }
+
+        function playerLost(player) {
+            pauseTimer();
+            if (player === 1) {
+                player1Timer.classList.add('timer-lost');
+                player1Timer.classList.remove('timer-active', 'timer-inactive', 'timer-paused', 'timer-low');
+            } else {
+                player2Timer.classList.add('timer-lost');
+                player2Timer.classList.remove('timer-active', 'timer-inactive', 'timer-paused', 'timer-low');
+            }
+        }
+
+        function updateActiveTimerVisuals() {
+            if (isPaused) {
+                player1Timer.classList.remove('timer-active', 'timer-inactive');
+                player2Timer.classList.remove('timer-active', 'timer-inactive');
+                player1Timer.classList.add('timer-paused');
+                player2Timer.classList.add('timer-paused');
+                return;
+            }
+
+            player1Timer.classList.remove('timer-paused');
+            player2Timer.classList.remove('timer-paused');
+
+            if (activePlayer === 1) {
+                player1Timer.classList.add('timer-active');
+                player1Timer.classList.remove('timer-inactive');
+                player2Timer.classList.add('timer-inactive');
+                player2Timer.classList.remove('timer-active');
+            } else if (activePlayer === 2) {
+                player2Timer.classList.add('timer-active');
+                player2Timer.classList.remove('timer-inactive');
+                player1Timer.classList.add('timer-inactive');
+                player1Timer.classList.remove('timer-active');
+            }
+        }
+
+
+        // --- Event Listeners ---
+
+        playPauseBtn.addEventListener('click', () => {
+             if (time1 <= 0 || time2 <= 0) return;
+            isPaused ? startTimer() : pauseTimer();
+        });
+
+        resetBtn.addEventListener('click', resetTimers);
+
+        player1Timer.addEventListener('click', () => {
+            if (activePlayer === 1 && !isPaused) {
+                switchPlayer();
+            }
+        });
+
+        player2Timer.addEventListener('click', () => {
+            if (activePlayer === 2 && !isPaused) {
+                switchPlayer();
+            }
+        });
+
+        // --- Modal Logic ---
+
+        settingsBtn.addEventListener('click', () => {
+            pauseTimer();
+            settingsModal.style.display = 'block';
+        });
+
+        closeModalBtn.addEventListener('click', () => {
+            settingsModal.style.display = 'none';
+        });
+
+        window.addEventListener('click', (event) => {
+            if (event.target == settingsModal) {
+                settingsModal.style.display = 'none';
+            }
+        });
+
+        timeControlBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const time = parseInt(btn.dataset.time);
+                const increment = parseInt(btn.dataset.increment);
+                setTime(time, increment);
+                settingsModal.style.display = 'none';
+            });
+        });
+
+        customTimeBtn.addEventListener('click', () => {
+            const time = parseInt(customTimeInput.value) || 10;
+            const increment = parseInt(customIncrementInput.value) || 0;
+            setTime(time, increment);
+            settingsModal.style.display = 'none';
+        });
+
+        // Initial setup
+        setTime(10, 0);
+    </script>
+</body>
+</html>
